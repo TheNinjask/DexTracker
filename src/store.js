@@ -355,7 +355,6 @@ export function setSpeciesSlot(nat, shiny, otId) {
   commit();
 }
 
-export function getFormRow(nat, formCode, form) { return index.forms.get(formKey(nat, formCode, form)); }
 export function getFormSlot(nat, formCode, form, shiny, formCodeBase) {
   const r = index.forms.get(formKey(nat, formCode, form, formCodeBase));
   if (!r) return null;
