@@ -76,6 +76,7 @@ function reindex() {
 }
 
 export function load() {
+  let loadError = null;
   try {
     const raw = localStorage.getItem(LS_KEY);
     if (raw) {
@@ -89,10 +90,18 @@ export function load() {
       if (updated) persist();
       return { hadSave: true, updateInfo: updated ? { fromVersion, toVersion: SCHEMA_VERSION, backupJson: raw } : null };
     }
-  } catch (e) { console.warn('Failed to load savefile from localStorage', e); }
+  } catch (e) {
+    console.warn('Failed to load savefile from localStorage', e);
+    // Starting empty means the next commit() overwrites the stored value, so keep
+    // the unreadable one in the rollback slot first (e.g. saved by a newer app).
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (raw) { localStorage.setItem(PREV_KEY, raw); loadError = e.message; }
+    } catch {}
+  }
   state = emptySave();
   reindex();
-  return { hadSave: false, updateInfo: null };
+  return { hadSave: false, updateInfo: null, loadError };
 }
 
 export function persist() {
@@ -200,6 +209,12 @@ function migrateV3toV4(data) {
 // save several versions behind still ends up fully current in one call.
 export function updateSaveFile(obj) {
   const fromVersion = (obj.meta && obj.meta.schema_version) || 1;
+  // normalize() below only copies fields this build knows and re-stamps the
+  // current version, so a save from a newer app would silently lose its newer
+  // fields (and could then be synced back that way). Refuse instead.
+  if (fromVersion > SCHEMA_VERSION) {
+    throw new Error(`This savefile was made by a newer DexTracker (schema v${fromVersion}, this app understands up to v${SCHEMA_VERSION}). Update the app first.`);
+  }
   let data = obj;
   if (fromVersion < 2) data = migrateV1toV2(data);
   if (fromVersion < 3) data = migrateV2toV3(data);
@@ -227,9 +242,68 @@ function normalize(obj) {
   };
 }
 
+// Top-level tables a savefile can carry and the JSON type each must have. Used to
+// tell a real savefile from any other JSON file (an array, reference_data.json, …),
+// which would otherwise "migrate" into an empty save and overwrite the real one.
+const TABLE_TYPES = {
+  species_ownership: 'array', form_ownership: 'array', ot_registry: 'array',
+  hall_of_fame: 'array', switch_profiles: 'array', cooking_recipes: 'array',
+  challenges_completed: 'array', research_mons_completed: 'array',
+  per_game_ownership: 'object', pla_research_counts: 'object',
+};
+const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+// Throws a user-readable Error unless `obj` looks like a DexTracker savefile this
+// build can read. Pure: touches no state, so callers run it before confirming.
+export function validateSave(obj) {
+  if (!isPlainObject(obj)) throw new Error('This file is not a DexTracker savefile (expected a JSON object).');
+  if (obj.meta !== undefined && !isPlainObject(obj.meta)) throw new Error('Savefile "meta" must be an object.');
+  const v = obj.meta && obj.meta.schema_version;
+  if (v !== undefined && (!Number.isInteger(v) || v < 1)) throw new Error(`Savefile has an invalid schema_version (${JSON.stringify(v)}).`);
+  if (v > SCHEMA_VERSION) {
+    throw new Error(`This savefile was made by a newer DexTracker (schema v${v}, this app understands up to v${SCHEMA_VERSION}). Update the app first.`);
+  }
+  const present = Object.keys(TABLE_TYPES).filter((k) => obj[k] !== undefined);
+  if (!present.length) throw new Error('This file is not a DexTracker savefile (none of the expected tables were found).');
+  present.forEach((k) => {
+    const ok = TABLE_TYPES[k] === 'array' ? Array.isArray(obj[k]) : isPlainObject(obj[k]);
+    if (!ok) throw new Error(`Savefile table "${k}" must be ${TABLE_TYPES[k] === 'array' ? 'a list' : 'an object'}.`);
+  });
+}
+
+// One-line description of a (validated) savefile, shown before it replaces local data.
+export function summarizeSave(obj) {
+  const n = (k) => (Array.isArray(obj[k]) ? obj[k].length : 0);
+  const games = Object.values(obj.per_game_ownership || {}).reduce((a, r) => a + (Array.isArray(r) ? r.length : 0), 0);
+  return `${n('species_ownership')} species, ${n('form_ownership')} forms, ${games} regional entries, ${n('ot_registry')} OT entries, ${n('hall_of_fame')} Hall of Fame members, ${n('switch_profiles')} profiles`;
+}
+
+// One-slot rollback: whatever is about to be replaced (import, sync, New) is kept
+// under a second localStorage key so a mistaken replace can be undone from the
+// Data menu. Restoring goes through importSave, so it swaps current and previous.
+const PREV_KEY = 'dextracker.savefile.prev';
+function stashPrevious() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) localStorage.setItem(PREV_KEY, raw);
+  } catch (e) { console.warn('Failed to keep a rollback copy of the savefile', e); }
+}
+export function hasPrevSave() {
+  try { return !!localStorage.getItem(PREV_KEY); } catch { return false; }
+}
+export function restorePrevSave() {
+  const raw = localStorage.getItem(PREV_KEY);
+  if (!raw) throw new Error('There is no previous savefile to restore.');
+  return importSave(JSON.parse(raw));
+}
+
 export function importSave(obj) {
+  validateSave(obj);
+  // Migrate first: if it throws, nothing has been touched yet.
   const { data, fromVersion, updated } = updateSaveFile(obj);
-  state = normalize(data);
+  const next = normalize(data);
+  stashPrevious();
+  state = next;
   reindex();
   persist();
   emit();
@@ -237,6 +311,7 @@ export function importSave(obj) {
 }
 
 export function resetSave() {
+  stashPrevious();
   state = emptySave();
   reindex();
   persist();
