@@ -61,8 +61,6 @@ function statusOf(progress) {
   return 'in-progress';
 }
 
-function regionalNoLabel(regionalNo) { return '#' + String(parseInt(regionalNo, 10)).padStart(3, '0'); }
-
 export function render(root) {
   clear(root);
   if (!activeNo && PLA_RESEARCH.species.length) {

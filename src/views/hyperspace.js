@@ -6,7 +6,7 @@ import { el, clear, icon, attachSwipe } from '../dom.js';
 
 let starFilter = null; // 1-5, or null = any
 let typeFilter = null; // type name, or null = any
-let selectedSpecies = []; // species codes, e.g. "767", "666-g"
+const selectedSpecies = []; // species codes, e.g. "767", "666-g"
 let speciesQuery = '';
 let page = 0;
 const PAGE_SIZE = 20;

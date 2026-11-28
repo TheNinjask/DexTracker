@@ -32,7 +32,7 @@ export function render(root) {
   const body = el('div', { class: 'tool-view-body' });
   if (!gameId) body.appendChild(buildGameList(root));
   else if (!toolId) body.appendChild(buildToolList(root));
-  else body.appendChild(buildToolView(root));
+  else body.appendChild(buildToolView());
   wrap.appendChild(body);
   root.appendChild(wrap);
 }
@@ -81,7 +81,7 @@ function buildToolList(root) {
   return card;
 }
 
-function buildToolView(root) {
+function buildToolView() {
   const tool = toolIdx.toolById.get(toolId);
   const renderer = tool && TOOL_VIEWS[tool.view];
   const body = el('div', {});

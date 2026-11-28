@@ -1,5 +1,5 @@
 // Primary interface — HOME-style box grid (SPEC §7).
-import { REF, idx, findGame } from '../data.js';
+import { REF, findGame } from '../data.js';
 import * as store from '../store.js';
 import { buildDexEntries, entrySlot, entryOwned, entrySprite, resolveOriginById } from '../compute.js';
 import { el, clear, getPrefs, setPref, icon, alertDialog, selectDialog, attachSwipe } from '../dom.js';

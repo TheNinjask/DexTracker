@@ -33,7 +33,7 @@ function universe() {
   return allMons;
 }
 
-let selected = []; // national_no strings, in pick order
+const selected = []; // national_no strings, in pick order
 let query = '';
 
 function isSelected(nat) { return selected.includes(nat); }
