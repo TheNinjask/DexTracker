@@ -21,6 +21,9 @@ const listeners = new Set();
 export function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 function emit() { listeners.forEach((fn) => fn(state)); }
 
+// The Dev tab (and the Pal Park slot editor) are gated on the loaded savefile opting in.
+export function devOn() { return !!(state.meta && state.meta.dev_mode); }
+
 export function emptySave() {
   return {
     meta: {
@@ -433,6 +436,18 @@ export function swapHofEntries(a, b) {
   commit();
 }
 
+// ---- Cooking recipes ----
+export function addRecipe(recipe) {
+  state.cooking_recipes = state.cooking_recipes || [];
+  state.cooking_recipes.push(recipe);
+  commit();
+}
+export function removeRecipe(i) {
+  if (!state.cooking_recipes || i < 0 || i >= state.cooking_recipes.length) return;
+  state.cooking_recipes.splice(i, 1);
+  commit();
+}
+
 // ---- Switch profiles ----
 // Rows have no stable key (a profile name can span several games), so callers
 // pass the row reference itself to edit/remove.
@@ -513,6 +528,17 @@ export function removeOtEntry(id) {
 }
 
 // ---- Challenges / Research Tasks completion (simple checklists) ----
+//
+// INVARIANT: progress is stored under keys derived from the reference JSON, not from
+// stable ids, so those files are effectively a frozen contract with saved data:
+//   challenges_completed      "<challenge id>::<tier index>"       (challenge_data.json)
+//   research_mons_completed   "<task id>::<pokemon index>"         (reasearch_task_data.json)
+//   pla_research_counts       "<regional_no>::<category>::<label>" (pla_research_data.json)
+// Reordering a challenge's tiers or a task's pokemon, or rewording a PLA task label,
+// silently shifts or orphans what users already ticked. Append new entries, never
+// reorder or rename existing ones; if that is unavoidable, add a migration that
+// rewrites the saved keys. The scrapers in .claude/scripts regenerate these files, so
+// diff their output for reordered or reworded entries before committing it.
 export function challengeTierKey(id, tier) { return `${id}::${tier}`; }
 export function isChallengeTierDone(id, tier) { return index.challengesDone.has(challengeTierKey(id, tier)); }
 export function setChallengeTierDone(id, tier, done) {

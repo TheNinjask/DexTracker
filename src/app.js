@@ -32,8 +32,7 @@ const TABS = [
 ];
 
 // The Dev tab is gated on the loaded savefile's meta.dev_mode flag.
-function devOn() { return !!(store.state.meta && store.state.meta.dev_mode); }
-function visibleTabs() { return TABS.filter((t) => !t.dev || devOn()); }
+function visibleTabs() { return TABS.filter((t) => !t.dev || store.devOn()); }
 
 let current = getPrefs().tab || 'box';
 const content = () => document.getElementById('content');

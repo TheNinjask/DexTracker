@@ -1,9 +1,10 @@
 // Hall of Fame — champion teams grouped by run (SPEC §4.5 / §8).
 // Each team is one champion run; the same game can have several distinct teams.
-import { REF, spriteUrl, speciesName, findGame, gamesAlpha, findForm } from '../data.js';
+import { REF, spriteUrl, speciesName, findGame, gamesAlpha, findForm, pad4 } from '../data.js';
 import * as store from '../store.js';
 import { resolveOriginById } from '../compute.js';
 import { el, clear, icon, modal, alertDialog, confirmDialog, selectDialog } from '../dom.js';
+import { otCandidateRow } from '../ot_picker.js';
 
 // Form context: null = add a brand-new team; { type:'edit', row } edits a mon;
 // { type:'add', team } adds a mon to an existing team.
@@ -14,25 +15,6 @@ const GAME_LIST_ID = 'hof-game-list';
 // species — let me type my own form name + form_code instead." Reserved; no
 // real form_code may ever equal this (every real one starts with "-" or is "").
 const CUSTOM_FORM = '__custom__';
-
-// One row of the "pick a trainer" disambiguation dialog — OT/TID plus the row's
-// own effective game + mark imagery, same resolution resolveOriginById uses
-// everywhere else, so a duplicate ot+tid pair is still visually distinguishable.
-function otCandidateRow(c) {
-  const o = resolveOriginById(c.id);
-  // Game icon + text both come from whichever game the icon is actually sourced
-  // from (icon_game override, falling back to the row's own game) — the same
-  // source o.iconUrl resolves from, so label and icon never disagree even when
-  // the row's own game field is blank but an override is set.
-  const gameId = o.iconGame || c.game;
-  const game = gameId ? findGame(gameId) : null;
-  return [
-    el('span', {}, `OT: ${c.ot}`),
-    el('span', {}, `TID: ${c.tid}`),
-    el('span', { class: 'select-field' }, ['Game:', game && game.icon_url ? icon(game.icon_url, 'origin-icon', gameId) : null, gameId || '—']),
-    el('span', { class: 'select-field' }, ['Mark:', o.markUrl ? icon(o.markUrl, 'origin-icon', o.markCode || '') : null, o.markCode || '—']),
-  ];
-}
 
 // A mon's sprite normally comes from HOME's own art (spriteUrl('home', shiny
 // ? 'shiny' : 'normal', ...)) — these two selects let a specific mon override
@@ -50,12 +32,6 @@ function sourceOptions(selected) {
 
 let teamSeq = 0;
 function newTeamId() { return `t_${Date.now().toString(36)}_${(teamSeq++).toString(36)}`; }
-
-// Normalize a typed national number ("254", "0254", "#254") to the 4-digit key.
-function padNat(v) {
-  const digits = String(v || '').replace(/\D/g, '');
-  return digits ? digits.padStart(4, '0') : '';
-}
 
 // Group rows into teams by team_id, preserving first-seen order. Each team's
 // header info (game) comes from its first member.
@@ -190,7 +166,7 @@ function buildForm(root, m) {
   // this species has any catalogued forms, so a custom entry is never blocked
   // by reference data simply not knowing about a form yet.
   const rebuildForms = (prefer) => {
-    const key = padNat(nat.value);
+    const key = pad4(nat.value);
     const keep = prefer !== undefined ? prefer : (formSel.value === CUSTOM_FORM ? CUSTOM_FORM : selectedForm());
     shownForms = key ? REF.forms.filter((f) => f.national_no === key) : [];
     clear(formSel);
@@ -222,7 +198,7 @@ function buildForm(root, m) {
     rebuildVariants();
     syncCustomVisibility();
     clear(preview);
-    const key = padNat(nat.value);
+    const key = pad4(nat.value);
     const name = key ? speciesName(key) : '';
     const source = spriteSource.value || 'home';
     const variant = spriteVariant.value || (shiny.checked ? 'shiny' : 'normal');
@@ -238,7 +214,7 @@ function buildForm(root, m) {
   customCode.addEventListener('input', refresh);
 
   const save = el('button', { class: 'btn primary', onclick: async () => {
-    const key = padNat(nat.value);
+    const key = pad4(nat.value);
     if (!key) { alertDialog('A national number is required.'); return; }
     if (!game.value.trim()) { alertDialog('A game is required.'); return; }
     if (addTeam) {
