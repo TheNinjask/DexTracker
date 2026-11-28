@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
@@ -10,6 +12,28 @@ const base = process.env.BASE_PATH || '/DexTracker/';
 // constant so the About tab badge stays in sync with one bump.
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8'));
 
+// Vite copies public/ into dist/ verbatim and the service worker precaches it, so a
+// personal savefile (it holds Switch profile passwords) left under public/ would be
+// published and cached on every device. Fail the build instead of shipping it.
+function forbidSavefileInPublic() {
+  return {
+    name: 'forbid-savefile-in-public',
+    buildStart() {
+      const stack = [fileURLToPath(new URL('./public', import.meta.url))];
+      while (stack.length) {
+        const dir = stack.pop();
+        for (const e of readdirSync(dir, { withFileTypes: true })) {
+          const p = join(dir, e.name);
+          if (e.isDirectory()) stack.push(p);
+          else if (/^savefile.*\.json$/i.test(e.name)) {
+            throw new Error(`${p} would be published with the app. Move it out of public/ (e.g. local/savefile.json, which is git-ignored).`);
+          }
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig({
   base,
   define: {
@@ -20,6 +44,7 @@ export default defineConfig({
     target: 'es2020',
   },
   plugins: [
+    forbidSavefileInPublic(),
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
@@ -40,6 +65,8 @@ export default defineConfig({
       workbox: {
         // Precache the app shell + bundled assets + seed data for offline use.
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,json}'],
+        // Belt and braces with forbidSavefileInPublic(): never precache a savefile.
+        globIgnores: ['**/savefile*.json'],
         // reference_data.json is ~0.5 MB; allow it past the default 2 MB cap anyway.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: `${base}index.html`,

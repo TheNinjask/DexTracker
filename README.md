@@ -23,7 +23,8 @@ built to the functional spec in [`SPEC.md`](SPEC.md).
 - **Savefile** is *your* data (ownership, OT registry, Hall of Fame, profiles, recipes). It is
   **never bundled**. The app keeps it in this browser's `localStorage` and lets you
   **Import** / **Export** a `savefile.json`, or start a **New** empty one. `savefile.json` is
-  git-ignored so credentials never get committed.
+  git-ignored so credentials never get committed. Keep any local copy outside `public/`
+  (e.g. `local/savefile.json`); the build fails if a `savefile*.json` is found under `public/`.
 
 Sprites are not stored — they're composed on demand (`prefix + pad3(no) + form_code + suffix`,
 SPEC §3.5) from serebii/bulbagarden hosts and runtime-cached by the service worker.
