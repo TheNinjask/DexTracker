@@ -8,6 +8,7 @@
 // — no network burst, and it persists across sessions (SW CacheFirst).
 
 import { REF } from './data.js';
+import { needsCors } from './dom.js';
 
 function uniqueIconUrls() {
   const urls = new Set();
@@ -22,6 +23,9 @@ function loadOne(url, retries) {
     let attempt = 0;
     const tryLoad = () => {
       const img = new Image();
+      // Same mode as icon(): a no-cors request would be opaque, which the Bulbagarden
+      // cache rule (200 only) never stores — the warm-up would cost requests for nothing.
+      if (needsCors(url)) img.crossOrigin = 'anonymous';
       img.onload = () => resolve(true);
       img.onerror = () => (attempt++ < retries
         ? setTimeout(tryLoad, 500 * attempt) // back off; rate-limit usually clears

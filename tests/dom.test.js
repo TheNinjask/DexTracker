@@ -1,6 +1,16 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { el, dataTable, pct } from '../src/dom.js';
+import { el, dataTable, pct, needsCors } from '../src/dom.js';
+
+describe('needsCors', () => {
+  it('is true only for Bulbagarden, the host that sends CORS headers', () => {
+    expect(needsCors('https://archives.bulbagarden.net/media/upload/x.png')).toBe(true);
+    expect(needsCors('https://www.serebii.net/x.png')).toBe(false);
+    expect(needsCors('https://cdn2.steamgriddb.com/x.png')).toBe(false);
+    expect(needsCors('tools/gen4/x.png')).toBe(false); // relative = same origin
+    expect(needsCors('')).toBe(false);
+  });
+});
 
 describe('el', () => {
   it('sets class, dataset, listeners and skips null children', () => {
