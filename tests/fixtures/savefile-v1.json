@@ -1,0 +1,19 @@
+{
+  "meta": { "source": "fixture" },
+  "species_ownership": [
+    { "national_no": "0001", "normal": { "ot": "Ash", "tid": "12345" } },
+    { "national_no": "0004", "shiny": { "ot": "Misty", "tid": "99999" } }
+  ],
+  "form_ownership": [],
+  "per_game_ownership": {
+    "SV Dex": [ { "national_no": "0001", "regional_no": "0001", "ot": "Ash", "tid": "12345", "is_mine": true } ]
+  },
+  "ot_registry": [
+    { "ot": "Ash", "tid": "12345", "game": "Scarlet", "mark_game": "Scarlet", "is_mine": true, "is_go": false, "profile": "Main", "description": "" }
+  ],
+  "hall_of_fame": [
+    { "game": "Scarlet", "national_no": "0006", "species": "Charizard", "ot": "Ash", "tid": "12345", "shiny": false }
+  ],
+  "switch_profiles": [],
+  "cooking_recipes": []
+}

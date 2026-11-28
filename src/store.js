@@ -88,7 +88,7 @@ export function load() {
       // old schema — otherwise every future load would see v1 again and re-offer
       // the backup prompt on every visit instead of just once.
       if (updated) persist();
-      return { hadSave: true, updateInfo: updated ? { fromVersion, toVersion: SCHEMA_VERSION, backupJson: raw } : null };
+      return { hadSave: true, updateInfo: updated ? { fromVersion, toVersion: SCHEMA_VERSION, backupJson: raw } : null, loadError: null };
     }
   } catch (e) {
     console.warn('Failed to load savefile from localStorage', e);
