@@ -477,13 +477,40 @@ export function upsertOtEntry(entry, id) {
   }
   commit();
 }
+// How many places point at a registry row: ownership slots (species / form, normal
+// and shiny each count), per-game rows and Hall of Fame members. `total` lets a UI
+// decide whether a removal needs a heads-up.
+export function referencesToOt(id) {
+  const out = { species: 0, forms: 0, regional: 0, hallOfFame: 0, total: 0 };
+  if (!id) return out;
+  const slots = (rows) => (rows || []).reduce((n, r) => n + (r.normal?.ot_id === id) + (r.shiny?.ot_id === id), 0);
+  out.species = slots(state.species_ownership);
+  out.forms = slots(state.form_ownership);
+  Object.values(state.per_game_ownership || {}).forEach((rows) => {
+    out.regional += (rows || []).filter((r) => r.ot_id === id).length;
+  });
+  out.hallOfFame = (state.hall_of_fame || []).filter((r) => r.ot_id === id).length;
+  out.total = out.species + out.forms + out.regional + out.hallOfFame;
+  return out;
+}
+
+// Removing a row also clears everything that pointed at it, in one commit: a dangling
+// ot_id would still count as "owned" in Stats while the origin could no longer be
+// resolved. Slots go back to "not owned" (as setSpeciesSlot/setFormSlot/
+// setPerGameSlot do with no OT); a Hall of Fame member stays on its team with no OT.
 export function removeOtEntry(id) {
   const existing = index.otById.get(id);
-  if (existing) {
-    state.ot_registry = state.ot_registry.filter((x) => x !== existing);
-    index.otById.delete(id);
-    commit();
-  }
+  if (!existing) return;
+  [...(state.species_ownership || []), ...(state.form_ownership || [])].forEach((r) => {
+    if (r.normal?.ot_id === id) delete r.normal;
+    if (r.shiny?.ot_id === id) delete r.shiny;
+  });
+  Object.keys(state.per_game_ownership || {}).forEach((dexId) => {
+    state.per_game_ownership[dexId] = (state.per_game_ownership[dexId] || []).filter((r) => r.ot_id !== id);
+  });
+  (state.hall_of_fame || []).forEach((r) => { if (r.ot_id === id) r.ot_id = null; });
+  state.ot_registry = state.ot_registry.filter((x) => x !== existing);
+  commit({ reindex: true });
 }
 
 // ---- Challenges / Research Tasks completion (simple checklists) ----

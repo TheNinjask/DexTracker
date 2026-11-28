@@ -32,12 +32,31 @@ export function render(root) {
       { c: 'muted small', v: r.description || '' },
       el('td', { class: 'row-actions' }, [
         el('button', { class: 'btn tiny', title: 'Edit', onclick: () => { editing = r; openForm(root); } }, '✎'),
-        el('button', { class: 'btn tiny', title: 'Remove', onclick: async () => { if (await confirmDialog(`Remove ${r.ot}/${r.tid}?`)) { if (editing === r) editing = null; store.removeOtEntry(r.id); render(root); } } }, '✕'),
+        el('button', { class: 'btn tiny', title: 'Remove', onclick: () => removeRow(root, r) }, '✕'),
       ]),
     ];
   });
   wrap.appendChild(el('div', { class: 'table-wrap' }, dataTable(headers, body)));
   root.appendChild(wrap);
+}
+
+// Removing a row also clears every catch / Hall of Fame member linked to it (see
+// store.removeOtEntry), so when it is in use the confirm says exactly what goes.
+async function removeRow(root, r) {
+  const refs = store.referencesToOt(r.id);
+  const parts = [
+    refs.species && `${refs.species} species`,
+    refs.forms && `${refs.forms} form`,
+    refs.regional && `${refs.regional} regional`,
+    refs.hallOfFame && `${refs.hallOfFame} Hall of Fame`,
+  ].filter(Boolean).join(', ');
+  const msg = refs.total
+    ? `${r.ot}/${r.tid} is used by ${refs.total} link${refs.total === 1 ? '' : 's'} (${parts}). Remove it and clear those links? Those Pokémon go back to “not owned” (Hall of Fame members stay, without an OT).`
+    : `Remove ${r.ot}/${r.tid}?`;
+  if (!(await confirmDialog(msg))) return;
+  if (editing === r) editing = null;
+  store.removeOtEntry(r.id);
+  render(root);
 }
 
 // A table cell showing a resolved icon/mark image plus a note of what it was
