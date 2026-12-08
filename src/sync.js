@@ -13,6 +13,8 @@
 // device can be the one that sends the savefile. The host decides the direction
 // and encodes it in the link, so the opener automatically does the opposite.
 
+const JOIN_TIMEOUT_MS = 45000;
+
 async function makePeer() {
   const mod = await import('peerjs');
   const Peer = mod.default || mod.Peer;
@@ -23,19 +25,23 @@ async function makePeer() {
 // and waits for the ack; role 'receive' waits for the data, hands it to onData,
 // then acks. onComplete tears the peer down once the exchange finishes.
 function runTransfer(conn, role, { payload, onStatus, onData, onComplete }) {
+  // A normal finish is followed by the other side closing the channel; only a
+  // close *before* that means the transfer was cut off (tab closed, network lost).
+  let finished = false;
+  const finish = () => { finished = true; onStatus('done'); onComplete(); };
   if (role === 'send') {
     conn.on('open', () => { conn.send(payload); onStatus('sending'); });
-    conn.on('data', (msg) => { if (String(msg) === 'ack') { onStatus('done'); onComplete(); } });
+    conn.on('data', (msg) => { if (String(msg) === 'ack') finish(); });
   } else {
     conn.on('open', () => onStatus('connected'));
     conn.on('data', (data) => {
       onData(String(data));
       try { conn.send('ack'); } catch {}
-      onStatus('done');
-      onComplete();
+      finish();
     });
   }
-  conn.on('error', (e) => onStatus('error', e));
+  conn.on('error', (e) => { finished = true; onStatus('error', e); });
+  conn.on('close', () => { if (!finished) { finished = true; onStatus('closed'); } });
 }
 
 // Host: opens a peer, hands its id back so the UI can render a QR/link, then
@@ -68,7 +74,16 @@ export function startJoin(hostId, role, { payload, onStatus, onData }) {
     peer.on('open', () => {
       onStatus('connecting');
       const conn = peer.connect(hostId, { reliable: true });
-      runTransfer(conn, role, { payload, onStatus, onData, onComplete: () => setTimeout(() => { if (peer) peer.destroy(); }, 800) });
+      // A stale QR/link (host already gone) never errors on its own — the dialog
+      // would sit on "Connecting…" forever — so give up if the channel never opens.
+      let timedOut = false;
+      const timer = setTimeout(() => { if (!closed) { timedOut = true; onStatus('timeout'); conn.close(); } }, JOIN_TIMEOUT_MS);
+      conn.on('open', () => clearTimeout(timer));
+      conn.on('close', () => clearTimeout(timer));
+      conn.on('error', () => clearTimeout(timer));
+      // Closing the channel ourselves on timeout must not replace that message with "disconnected".
+      const status = (s, e) => { if (!(timedOut && s === 'closed')) onStatus(s, e); };
+      runTransfer(conn, role, { payload, onStatus: status, onData, onComplete: () => setTimeout(() => { if (peer) peer.destroy(); }, 800) });
     });
     peer.on('error', (e) => onStatus('error', e));
   })();
@@ -83,6 +98,8 @@ export const STATUS_TEXT = {
   sending: 'Sending savefile…',
   done: 'Done ✓',
   error: 'Connection error — check both devices are online and try again.',
+  closed: 'The other device disconnected before the transfer finished. Close this window and try again.',
+  timeout: 'Could not reach the other device. The link may be old or the host window closed — generate a new one and try again.',
 };
 
 // Parse a sync link/hash. `#sync=<peerId>` carries the host's peer id; `act`

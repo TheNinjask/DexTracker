@@ -24,10 +24,16 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # vitest and jsdom require Node 22+.
+          node-version: 22
           cache: npm
 
       - run: npm ci
+
+      # Fail fast (seconds) before bundling: a broken migration, stats count or
+      # data file must never reach Pages.
+      - run: npm run lint
+      - run: npm test
 
       # Derive the Pages base path from the repo name (e.g. "/DexTracker/") so the
       # build works regardless of the repository it's deployed from.

@@ -1,6 +1,6 @@
 // Completion dashboard (SPEC §6).
 import { computeStats } from '../compute.js';
-import { el, clear, pct, icon } from '../dom.js';
+import { el, clear, icon } from '../dom.js';
 
 export function render(root) {
   clear(root);

@@ -1,16 +1,28 @@
 {
   "name": "dextracker",
-  "version": "1.5.4",
+  "version": "1.5.5",
   "description": "Personal Pokémon living-dex collection tracker (PWA).",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "validate": "node scripts/validate-data.mjs"
   },
   "devDependencies": {
-    "vite": "^5.4.0",
-    "vite-plugin-pwa": "^0.20.5"
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.14.0",
+    "jsdom": "^31.0.1",
+    "vite": "^7.3.8",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
+    "workbox-build": "^7.4.1",
+    "workbox-window": "^7.4.1"
   },
   "dependencies": {
     "peerjs": "^1.5.5",

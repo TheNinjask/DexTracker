@@ -8,9 +8,6 @@ import { el, clear, icon, downloadJson } from '../dom.js';
 
 const MAX_SELECTED = 6;
 
-// Dev-mode-only slot editor (gated the same way app.js gates the Dev tab).
-function devOn() { return !!(store.state.meta && store.state.meta.dev_mode); }
-
 const AREA_COLORS = { field: '#4caf50', forest: '#2e7d32', mountain: '#8d6e63', pond: '#29b6f6', ocean: '#1565c0' };
 
 // Each area's on-map icon positions are hand-configured data, not computed —
@@ -33,7 +30,7 @@ function universe() {
   return allMons;
 }
 
-let selected = []; // national_no strings, in pick order
+const selected = []; // national_no strings, in pick order
 let query = '';
 
 function isSelected(nat) { return selected.includes(nat); }
@@ -297,7 +294,7 @@ export function render(root) {
   selectedHost = el('div', { class: 'pp-selected-list' });
   pickerCard.appendChild(selectedHost);
 
-  if (devOn()) {
+  if (store.devOn()) {
     const chk = el('input', { type: 'checkbox', checked: slotEditOn ? '' : null });
     chk.addEventListener('change', (e) => toggleSlotEdit(e.target.checked));
     pickerCard.appendChild(el('div', { class: 'pp-dev-row' }, [
