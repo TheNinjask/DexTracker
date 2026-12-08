@@ -1,9 +1,10 @@
 // Hall of Fame — champion teams grouped by run (SPEC §4.5 / §8).
 // Each team is one champion run; the same game can have several distinct teams.
-import { REF, spriteUrl, speciesName, findGame, gamesAlpha } from '../data.js';
+import { REF, spriteUrl, speciesName, findGame, gamesAlpha, findForm, pad4 } from '../data.js';
 import * as store from '../store.js';
 import { resolveOriginById } from '../compute.js';
 import { el, clear, icon, modal, alertDialog, confirmDialog, selectDialog } from '../dom.js';
+import { otCandidateRow, offerAddOt } from '../ot_picker.js';
 
 // Form context: null = add a brand-new team; { type:'edit', row } edits a mon;
 // { type:'add', team } adds a mon to an existing team.
@@ -14,25 +15,6 @@ const GAME_LIST_ID = 'hof-game-list';
 // species — let me type my own form name + form_code instead." Reserved; no
 // real form_code may ever equal this (every real one starts with "-" or is "").
 const CUSTOM_FORM = '__custom__';
-
-// One row of the "pick a trainer" disambiguation dialog — OT/TID plus the row's
-// own effective game + mark imagery, same resolution resolveOriginById uses
-// everywhere else, so a duplicate ot+tid pair is still visually distinguishable.
-function otCandidateRow(c) {
-  const o = resolveOriginById(c.id);
-  // Game icon + text both come from whichever game the icon is actually sourced
-  // from (icon_game override, falling back to the row's own game) — the same
-  // source o.iconUrl resolves from, so label and icon never disagree even when
-  // the row's own game field is blank but an override is set.
-  const gameId = o.iconGame || c.game;
-  const game = gameId ? findGame(gameId) : null;
-  return [
-    el('span', {}, `OT: ${c.ot}`),
-    el('span', {}, `TID: ${c.tid}`),
-    el('span', { class: 'select-field' }, ['Game:', game && game.icon_url ? icon(game.icon_url, 'origin-icon', gameId) : null, gameId || '—']),
-    el('span', { class: 'select-field' }, ['Mark:', o.markUrl ? icon(o.markUrl, 'origin-icon', o.markCode || '') : null, o.markCode || '—']),
-  ];
-}
 
 // A mon's sprite normally comes from HOME's own art (spriteUrl('home', shiny
 // ? 'shiny' : 'normal', ...)) — these two selects let a specific mon override
@@ -50,12 +32,6 @@ function sourceOptions(selected) {
 
 let teamSeq = 0;
 function newTeamId() { return `t_${Date.now().toString(36)}_${(teamSeq++).toString(36)}`; }
-
-// Normalize a typed national number ("254", "0254", "#254") to the 4-digit key.
-function padNat(v) {
-  const digits = String(v || '').replace(/\D/g, '');
-  return digits ? digits.padStart(4, '0') : '';
-}
 
 // Group rows into teams by team_id, preserving first-seen order. Each team's
 // header info (game) comes from its first member.
@@ -162,7 +138,7 @@ function buildForm(root, m) {
   // set but no such entry exists for this species — e.g. an event/exclusive
   // form not yet catalogued in reference data. That's what "custom" means.
   const existingFormObj = editing && editing.form_code
-    ? REF.forms.find((f) => f.national_no === editing.national_no && f.form_code === editing.form_code) : null;
+    ? findForm(editing.national_no, editing.form_code, editing.form, editing.form_code_base) : null;
   const isCustomForm = !!(editing && editing.form_code && !existingFormObj);
   const customName = el('input', { class: 'ctrl', placeholder: 'Custom form name (e.g. Alolan)', value: isCustomForm ? (editing.form || '') : '' });
   const customCode = el('input', { class: 'ctrl', placeholder: 'Custom form code (e.g. -alola)', value: isCustomForm ? (editing.form_code || '') : '' });
@@ -173,22 +149,34 @@ function buildForm(root, m) {
   const customRow = el('div', { style: 'display:contents' }, [customName, customCode]);
   const syncCustomVisibility = () => { customRow.style.display = formSel.value === CUSTOM_FORM ? 'contents' : 'none'; };
 
+  // Option values are indexes into shownForms, not form_codes: two catalogued forms
+  // can share a form_code (Zygarde 10%, Toxtricity Gigantamax), and a duplicate
+  // value would make the second one impossible to select.
+  let shownForms = [];
+  const selectedForm = () => (formSel.value === '' || formSel.value === CUSTOM_FORM ? null : shownForms[Number(formSel.value)] || null);
+
   // The effective form_code: the typed custom one when "— custom form —" is
-  // selected, otherwise whatever the dropdown itself holds.
-  const effectiveFormCode = () => (formSel.value === CUSTOM_FORM ? customCode.value.trim() : formSel.value);
+  // selected, otherwise the selected catalogued form's (none = base form).
+  const effectiveFormCode = () => (formSel.value === CUSTOM_FORM ? customCode.value.trim() : (selectedForm() ? selectedForm().form_code : ''));
 
   // The available forms depend on the national number, so the dropdown is rebuilt
   // whenever it changes. The current selection is preserved if still valid.
+  // `prefer` is '' (base form), CUSTOM_FORM or a REF.forms entry.
   // Always includes "Base form" and "— custom form —" regardless of whether
   // this species has any catalogued forms, so a custom entry is never blocked
   // by reference data simply not knowing about a form yet.
-  const rebuildForms = (preferCode) => {
-    const key = padNat(nat.value);
-    const forms = key ? REF.forms.filter((f) => f.national_no === key) : [];
-    const keep = preferCode != null ? preferCode : formSel.value;
+  const rebuildForms = (prefer) => {
+    const key = pad4(nat.value);
+    const keep = prefer !== undefined ? prefer : (formSel.value === CUSTOM_FORM ? CUSTOM_FORM : selectedForm());
+    shownForms = key ? REF.forms.filter((f) => f.national_no === key) : [];
     clear(formSel);
     formSel.appendChild(el('option', { value: '' }, 'Base form'));
-    forms.forEach((f) => formSel.appendChild(el('option', { value: f.form_code, selected: f.form_code === keep ? '' : null }, f.form)));
+    shownForms.forEach((f, i) => {
+      // Same label twice (Toxtricity's Amped/Low Key Gigantamax): tell them apart by base form.
+      const dup = f.form_code_base && shownForms.some((o) => o !== f && o.form === f.form);
+      formSel.appendChild(el('option', { value: String(i), selected: f === keep ? '' : null },
+        dup ? `${f.form} (base ${f.form_code_base})` : f.form));
+    });
     formSel.appendChild(el('option', { value: CUSTOM_FORM, selected: keep === CUSTOM_FORM ? '' : null }, '— custom form —'));
   };
 
@@ -210,7 +198,7 @@ function buildForm(root, m) {
     rebuildVariants();
     syncCustomVisibility();
     clear(preview);
-    const key = padNat(nat.value);
+    const key = pad4(nat.value);
     const name = key ? speciesName(key) : '';
     const source = spriteSource.value || 'home';
     const variant = spriteVariant.value || (shiny.checked ? 'shiny' : 'normal');
@@ -226,7 +214,7 @@ function buildForm(root, m) {
   customCode.addEventListener('input', refresh);
 
   const save = el('button', { class: 'btn primary', onclick: async () => {
-    const key = padNat(nat.value);
+    const key = pad4(nat.value);
     if (!key) { alertDialog('A national number is required.'); return; }
     if (!game.value.trim()) { alertDialog('A game is required.'); return; }
     if (addTeam) {
@@ -237,7 +225,7 @@ function buildForm(root, m) {
     const species = speciesName(key);
     const isCustom = formSel.value === CUSTOM_FORM;
     const formCode = effectiveFormCode();
-    const formObj = !isCustom && formCode ? REF.forms.find((f) => f.national_no === key && f.form_code === formCode) : null;
+    const formObj = isCustom ? null : selectedForm();
     // Ownership only ever links to an existing OT Registry entry — same
     // match/disambiguate/block flow as the Box detail panel.
     const finish = (otId) => {
@@ -250,6 +238,8 @@ function buildForm(root, m) {
         ot_id: otId,
         form: isCustom ? customName.value.trim() : (formObj ? formObj.form : ''),
         form_code: formCode,
+        // Only the catalogued forms that share a form_code need this to be told apart.
+        form_code_base: formObj && formObj.form_code_base ? formObj.form_code_base : null,
         shiny: shiny.checked,
         sprite_source: spriteSource.value || '',
         sprite_variant: spriteVariant.value || '',
@@ -274,7 +264,8 @@ function buildForm(root, m) {
       if (picked) finish(picked.id);
       return;
     }
-    alertDialog(`OT "${otVal}" / TID "${tidVal}" isn't in your trainer registry.\nAdd it in the Registry tab first.`);
+    const newId = await offerAddOt(otVal, tidVal);
+    if (newId) finish(newId);
   } }, editing ? 'Save changes' : 'Add to Hall of Fame');
 
   const card = el('div', { class: 'add-form' }, [
@@ -292,7 +283,7 @@ function buildForm(root, m) {
       save,
     ]),
   ]);
-  rebuildForms(isCustomForm ? CUSTOM_FORM : (editing && editing.form_code ? editing.form_code : ''));
+  rebuildForms(isCustomForm ? CUSTOM_FORM : (existingFormObj || ''));
   rebuildVariants(editing && editing.sprite_variant ? editing.sprite_variant : '');
   refresh();
   return card;

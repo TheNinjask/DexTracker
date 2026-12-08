@@ -199,6 +199,20 @@ export function pad4(v) {
   return digits ? digits.padStart(4, '0') : '';
 }
 
+// Resolve a saved (national_no, form_code, form, form_code_base) back to its REF.forms
+// entry. form_code alone is not unique (Zygarde 10% / 10% - Power Construct differ by
+// form name; Toxtricity's two Gigantamax forms by form_code_base), so match as much
+// as the row recorded. Rows saved before form_code_base existed, or whose form name
+// was edited, fall back to the first entry with that form_code — what they did before.
+export function findForm(nat, formCode, form, formCodeBase) {
+  const same = REF.forms.filter((f) => f.national_no === nat && f.form_code === formCode);
+  if (!same.length) return null;
+  const base = formCodeBase || '';
+  return same.find((f) => f.form === form && (f.form_code_base || '') === base)
+    || same.find((f) => f.form === form)
+    || same[0];
+}
+
 export function upsertSpecies(row) {
   const nat = pad4(row.national_no);
   const next = { ...row, national_no: nat };

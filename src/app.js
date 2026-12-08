@@ -32,8 +32,7 @@ const TABS = [
 ];
 
 // The Dev tab is gated on the loaded savefile's meta.dev_mode flag.
-function devOn() { return !!(store.state.meta && store.state.meta.dev_mode); }
-function visibleTabs() { return TABS.filter((t) => !t.dev || devOn()); }
+function visibleTabs() { return TABS.filter((t) => !t.dev || store.devOn()); }
 
 let current = getPrefs().tab || 'box';
 const content = () => document.getElementById('content');
@@ -135,9 +134,12 @@ function buildSaveBar() {
       const f = e.target.files[0];
       if (!f) return;
       const reader = new FileReader();
-      reader.onload = () => {
-        try { offerBackup(store.importSave(JSON.parse(reader.result))); updateSaveStatus(); renderTab(); }
-        catch (err) { alertDialog('Invalid savefile: ' + err.message); }
+      reader.onload = async () => {
+        try {
+          const obj = JSON.parse(reader.result);
+          if (!(await confirmReplace(obj, `Import “${f.name}”?`))) return;
+          offerBackup(store.importSave(obj)); updateSaveStatus(); renderTab();
+        } catch (err) { alertDialog('Invalid savefile: ' + err.message); }
       };
       reader.readAsText(f);
       e.target.value = '';
@@ -150,6 +152,8 @@ function buildSaveBar() {
   // native <details> gives the open/close behaviour without extra state.
   const menu = el('details', { class: 'save-menu' });
   const item = (label, fn) => el('button', { class: 'menu-item', onclick: () => { menu.open = false; fn(); } }, label);
+  const restoreItem = item('↶  Restore previous', restorePrevious);
+  restoreItem.hidden = true;
   menu.appendChild(el('summary', { class: 'btn save-menu-btn', title: 'Savefile' }, [
     el('span', {}, 'Data'), el('span', { class: 'caret' }, '▾'),
   ]));
@@ -158,8 +162,11 @@ function buildSaveBar() {
     item('⬇︎  Export', doExport),
     item('🔗  Sync', openSyncDialog),
     item('✦  New', newSave),
+    restoreItem,
     fileInput,
   ]));
+  // Only offer the rollback while there is something to roll back to.
+  menu.addEventListener('toggle', () => { restoreItem.hidden = !store.hasPrevSave(); });
   // Dismiss when clicking anywhere outside the menu.
   document.addEventListener('click', (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
 
@@ -167,9 +174,24 @@ function buildSaveBar() {
 }
 
 async function newSave() {
-  if (await confirmDialog('Start a new empty savefile? This replaces the data currently loaded (export first if needed).')) {
+  if (await confirmDialog('Start a new empty savefile? This replaces the data currently loaded (Data → Restore previous can undo it, or export first).')) {
     store.resetSave(); updateSaveStatus(); renderTab();
   }
+}
+
+// Shared by Import and Sync-receive: validates first (throws a readable error for a
+// non-savefile or a newer schema) so the prompt can say what is about to replace
+// the local data, then asks. Returns whether the user agreed.
+function confirmReplace(obj, intro) {
+  store.validateSave(obj);
+  return confirmDialog(`${intro} This replaces the data currently loaded. It contains ${store.summarizeSave(obj)}. (Data → Restore previous can undo it.)`);
+}
+
+async function restorePrevious() {
+  if (!store.hasPrevSave()) { alertDialog('There is no previous savefile to restore.'); return; }
+  if (!(await confirmDialog('Restore the previous savefile? The data currently loaded becomes the new “previous”, so you can swap back.'))) return;
+  try { offerBackup(store.restorePrevSave()); updateSaveStatus(); renderTab(); }
+  catch (err) { alertDialog('Could not restore: ' + err.message); }
 }
 
 // When a load/import brings in savefile data on an older schema (store.load /
@@ -207,7 +229,10 @@ async function applyReceived(data, status, m) {
   let obj;
   try { obj = JSON.parse(data); }
   catch { status.textContent = 'Received invalid data.'; return; }
-  if (await confirmDialog('Received a savefile from the other device. Import it? This replaces the data currently loaded (export first if needed).')) {
+  let agreed;
+  try { agreed = await confirmReplace(obj, 'Received a savefile from the other device. Import it?'); }
+  catch (err) { status.textContent = 'Received data was rejected: ' + err.message; return; }
+  if (agreed) {
     offerBackup(store.importSave(obj));
     updateSaveStatus();
     renderTab();
@@ -317,7 +342,10 @@ async function main() {
     content().appendChild(el('div', { class: 'error' }, 'Failed to load reference data. ' + e.message));
     return;
   }
-  const { updateInfo } = store.load();
+  const { updateInfo, loadError } = store.load();
+  if (loadError) {
+    alertDialog(`The saved data in this browser could not be read (${loadError}). Starting empty; the unreadable copy was kept and Data → Restore previous will bring it back.`);
+  }
   offerBackup(updateInfo);
   updateSaveStatus();
   refreshNav(); // savefile is loaded now → reflect its dev_mode in the nav

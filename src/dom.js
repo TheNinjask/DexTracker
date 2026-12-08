@@ -112,10 +112,7 @@ function pumpImages() {
 // Pokémon form sprite that doesn't exist falling back to the base species'.
 // Only after the fallback also fails does the image get marked `.broken`.
 export function icon(src, className, title, retries = 3, fallbackSrc = null) {
-  // Bulbagarden sends `Access-Control-Allow-Origin: *`, so we can load it in CORS
-  // mode for visible statuses. Serebii has no CORS header — requesting it with
-  // crossorigin would fail outright, so it stays a plain (opaque) image.
-  const cors = /(^|\.)archives\.bulbagarden\.net$/i.test(hostOf(src));
+  const cors = needsCors(src);
   // NB: no loading="lazy" here — a deferred lazy image fires neither load nor
   // error, which would hold a concurrency slot forever and stall the whole queue.
   // The gate below is what limits the burst instead.
@@ -156,6 +153,15 @@ export function icon(src, className, title, retries = 3, fallbackSrc = null) {
 
 function hostOf(url) {
   try { return new URL(url, location.href).hostname; } catch { return ''; }
+}
+
+// Bulbagarden sends `Access-Control-Allow-Origin: *`, so images from it are loaded in
+// CORS mode for visible statuses (see above). Serebii has no CORS header — requesting
+// it with crossorigin would fail outright, so it stays a plain (opaque) image. Anything
+// that fetches these images (icon(), the preloader) must agree, otherwise it gets an
+// opaque response the service worker deliberately refuses to cache.
+export function needsCors(src) {
+  return /(^|\.)archives\.bulbagarden\.net$/i.test(hostOf(src));
 }
 
 // Icon composite for a pick tile (`.tool-pick-box`): 1 image fills the square as

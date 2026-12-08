@@ -124,8 +124,7 @@ function buildPicker(root, t) {
       el('button', { class: 'btn primary', disabled: filled ? null : true, onclick: async () => {
         const name = await promptDialog('Recipe name?');
         if (name == null) return;
-        store.state.cooking_recipes.push({ name: name || null, note: null, berries: slots.filter(Boolean), totals: t, time: null });
-        store.commit();
+        store.addRecipe({ name: name || null, note: null, berries: slots.filter(Boolean), totals: t, time: null });
         render(root);
       } }, '＋ Make recipe'),
     ]),
@@ -271,7 +270,7 @@ function buildSaved(root) {
         t.stars ? el('span', { class: 'badge' }, '★ ' + t.stars) : null,
         t.flavour_score ? el('span', { class: 'muted small' }, 'Score ' + t.flavour_score) : null,
         el('button', { class: 'btn tiny', onclick: () => { slots = padTo8(r.berries || []); render(root); } }, 'Load'),
-        el('button', { class: 'btn tiny', onclick: async () => { if (await confirmDialog('Delete recipe?')) { store.state.cooking_recipes.splice(i, 1); store.commit(); render(root); } } }, '✕'),
+        el('button', { class: 'btn tiny', onclick: async () => { if (await confirmDialog('Delete recipe?')) { store.removeRecipe(i); render(root); } } }, '✕'),
       ]),
       r.note ? el('div', { class: 'muted small' }, r.note) : null,
       el('div', { class: 'recipe-berries' }, (r.berries || []).map((id) => {
