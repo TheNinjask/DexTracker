@@ -484,12 +484,14 @@ export function upsertOtEntry(entry, id) {
   const existing = id ? index.otById.get(id) : null;
   if (existing) {
     Object.assign(existing, entry, { id: existing.id });
-  } else {
-    const row = { id: newId(), ...entry };
-    state.ot_registry.push(row);
-    index.otById.set(row.id, row);
+    commit();
+    return existing.id;
   }
+  const row = { id: newId(), ...entry };
+  state.ot_registry.push(row);
+  index.otById.set(row.id, row);
   commit();
+  return row.id;
 }
 // How many places point at a registry row: ownership slots (species / form, normal
 // and shiny each count), per-game rows and Hall of Fame members. `total` lets a UI

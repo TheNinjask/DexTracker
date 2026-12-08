@@ -4,7 +4,7 @@ import { REF, spriteUrl, speciesName, findGame, gamesAlpha, findForm, pad4 } fro
 import * as store from '../store.js';
 import { resolveOriginById } from '../compute.js';
 import { el, clear, icon, modal, alertDialog, confirmDialog, selectDialog } from '../dom.js';
-import { otCandidateRow } from '../ot_picker.js';
+import { otCandidateRow, offerAddOt } from '../ot_picker.js';
 
 // Form context: null = add a brand-new team; { type:'edit', row } edits a mon;
 // { type:'add', team } adds a mon to an existing team.
@@ -264,7 +264,8 @@ function buildForm(root, m) {
       if (picked) finish(picked.id);
       return;
     }
-    alertDialog(`OT "${otVal}" / TID "${tidVal}" isn't in your trainer registry.\nAdd it in the Registry tab first.`);
+    const newId = await offerAddOt(otVal, tidVal);
+    if (newId) finish(newId);
   } }, editing ? 'Save changes' : 'Add to Hall of Fame');
 
   const card = el('div', { class: 'add-form' }, [

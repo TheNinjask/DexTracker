@@ -2,8 +2,8 @@
 import { REF } from '../data.js';
 import * as store from '../store.js';
 import { buildDexEntries, entrySlot, entryOwned, entrySprite, resolveOriginById } from '../compute.js';
-import { el, clear, getPrefs, setPref, icon, alertDialog, selectDialog, attachSwipe } from '../dom.js';
-import { otCandidateRow } from '../ot_picker.js';
+import { el, clear, getPrefs, setPref, icon, selectDialog, attachSwipe } from '../dom.js';
+import { otCandidateRow, offerAddOt } from '../ot_picker.js';
 
 const vs = {
   dexId: getPrefs().boxDex || 'Nat Dex',
@@ -466,9 +466,9 @@ function buildDetail(root, e) {
   // OT/TID string. Typing narrows via the OT/TID datalists above (a List of
   // Values, same pattern as the Game field elsewhere), and on save: an exact
   // single match links silently, an ambiguous match (blank TID, reused OT name)
-  // asks which trainer via a picker, and no match blocks the save — the user adds
-  // the trainer in the Registry tab first, same as the "Add it in the Registry
-  // tab" guidance this replaces.
+  // asks which trainer via a picker, and no match offers to add the trainer to the
+  // registry on the spot (offerAddOt) — the row is still created, never a raw
+  // OT/TID string on the slot.
   const finish = (otId) => {
     if (e.slotKind === 'species') store.setSpeciesSlot(e.national_no, e.shiny, otId);
     else if (e.slotKind === 'form') store.setFormSlot(e.national_no, e.formCode, e.form, e.shiny, otId, e.formCodeBase);
@@ -490,7 +490,8 @@ function buildDetail(root, e) {
         if (picked) finish(picked.id);
         return;
       }
-      alertDialog(`OT "${ot}" / TID "${tid}" isn't in your trainer registry.\nAdd it in the Registry tab first.`);
+      const newId = await offerAddOt(ot, tid);
+      if (newId) finish(newId);
     } }, 'Save'),
     owned ? el('button', { class: 'btn', onclick: () => finish(null) }, 'Clear') : null,
     e.formCount > 0 ? el('button', { class: 'btn', title: `View this species' ${e.formCount} alternate form${e.formCount > 1 ? 's' : ''}`,

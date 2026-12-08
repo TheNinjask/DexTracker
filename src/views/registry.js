@@ -102,14 +102,29 @@ function labeled(text, control) {
 // no matter how far down the (often long) table it is, instead of writing into
 // a form pinned at the top that the user would have to scroll back up to reach.
 function openForm(root) {
-  const title = editing ? `Edit ${editing.ot}/${editing.tid}` : 'Add / update trainer';
-  const m = modal(title, [], () => { editing = null; });
-  m.box.classList.add('form-modal');
-  m.box.querySelector('.modal-body').appendChild(buildForm(root, m));
+  const row = editing;
+  openOtForm({
+    row,
+    onSaved: () => { editing = null; render(root); },
+    onClose: () => { editing = null; },
+  });
 }
 
-function buildForm(root, m) {
-  const p = editing || {};
+// The add/edit trainer dialog, shared with the "not in registry" prompt in Box View
+// and Hall of Fame so linking a new trainer there uses exactly this form.
+//   row       existing registry row to edit (omit to add)
+//   prefill   starting values for an add (e.g. the OT/TID that was just typed)
+//   onSaved   called with the saved row's id after a successful save
+//   onClose   called whenever the dialog closes, saved or not
+export function openOtForm({ row = null, prefill = null, onSaved, onClose, saveLabel } = {}) {
+  const title = row ? `Edit ${row.ot}/${row.tid}` : 'Add / update trainer';
+  const m = modal(title, [], onClose);
+  m.box.classList.add('form-modal');
+  m.box.querySelector('.modal-body').appendChild(buildForm(m, row, prefill || {}, onSaved, saveLabel));
+}
+
+function buildForm(m, editing, prefill, onSaved, saveLabel) {
+  const p = editing || prefill;
   const ot = el('input', { class: 'ctrl', placeholder: 'OT', value: p.ot || '' });
   const tid = el('input', { class: 'ctrl', placeholder: 'TID', value: p.tid || '' });
   const game = gameInput(p.game);
@@ -136,16 +151,16 @@ function buildForm(root, m) {
 
   const save = el('button', { class: 'btn primary', onclick: () => {
     if (!ot.value.trim() || !tid.value.trim()) { alertDialog('OT and TID are required.'); return; }
-    store.upsertOtEntry({
+    const id = store.upsertOtEntry({
       ot: ot.value.trim(), tid: tid.value.trim(), game: game.value.trim(),
       is_mine: mine.checked, is_go: go.checked,
       profile: profile.value.trim() || 'N/A', description: desc.value.trim(),
       icon_game: iconGame.value || '', mark_id: markId.value || '',
     }, editing ? editing.id : null);
-    editing = null;
+    // onSaved first: a caller resolving on onClose needs the id by then.
+    if (onSaved) onSaved(id);
     m.close();
-    render(root);
-  } }, editing ? 'Save changes' : 'Save');
+  } }, saveLabel || (editing ? 'Save changes' : 'Save'));
 
   const card = el('div', { class: 'add-form' }, [
     el('datalist', { id: GAME_LIST_ID }, gamesAlpha().map((g) => el('option', { value: g.id }))),
